@@ -20,6 +20,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +51,12 @@ import com.atelierapps.vault.session.TagPrefs
  *    matches (prefix matches first); anything typed that isn't an existing tag
  *    is created on save, and the field says so. It used to be a "new tag" box
  *    that searched nothing, sitting under a list it couldn't filter.
- *  - **An order you can see and choose:** Recent (what you applied lately,
- *    then the rest by use), Most used, A–Z. Remembered between uses.
+ *  - **Pages you swipe between:** People (once any tag is marked as a
+ *    person), Recent (what you applied lately, then the rest by use), Most
+ *    used, A–Z. The tabs follow the swipe and still take a tap; the last
+ *    order is remembered. People are kept off the other pages and subjects
+ *    off People, so neither list is padded with the other. Search looks
+ *    through both, people first.
  *  - **Counts on every chip**, so "most used" is visible rather than implied.
  *  - **What the item already has, first**, when tagging one item. Captured
  *    once when the picker opens, so chips don't jump under your finger.
@@ -89,7 +99,6 @@ fun TagPicker(
     }
     // Remembered unconditionally: a remember inside a branch is only safe while
     // the branch never flips, and that is not a property worth relying on.
-    val vScroll = rememberScrollState()
     val hScroll = rememberScrollState()
 
     val token = text.substringAfterLast(',').trim()
@@ -106,27 +115,35 @@ fun TagPicker(
         }
     }
 
-    val groups: List<Pair<String?, List<TagEntity>>> = remember(tags, order, token, initiallyPicked, pickedLabel) {
-        if (searching) {
-            val matches = arrangeTags(tags, order, recentIds)
-                .filter { it.name.contains(token, ignoreCase = true) }
-            val (prefix, rest) = matches.partition { it.name.startsWith(token, ignoreCase = true) }
-            listOf(null to (prefix + rest))
+    // The pages you swipe between: People first when there are any, then the
+    // three orders over everything that isn't a person. Two lists of the same
+    // tags would make each page longer for nothing; a person in "A–Z" is just
+    // in the way of the subjects you were looking for.
+    val people = remember(tags) { tags.filter { it.isPerson } }
+    val subjects = remember(tags) { tags.filterNot { it.isPerson } }
+    val pages: List<PickerPage> = remember(people.isNotEmpty()) {
+        buildList {
+            if (people.isNotEmpty()) add(PickerPage(PEOPLE_LABEL, people = true, order = TagPrefs.Order.MOST_USED))
+            TagPrefs.Order.entries.forEach { add(PickerPage(it.label, people = false, order = it)) }
+        }
+    }
+
+    // Search cuts across pages: you're looking for a name, not browsing an order.
+    val searchHits: List<Pair<String?, List<TagEntity>>> = remember(tags, order, token) {
+        if (!searching) {
+            emptyList()
         } else {
-            val first = tags.filter { it.id in initiallyPicked }
-            val others = tags.filter { it.id !in initiallyPicked }
-            val out = mutableListOf<Pair<String?, List<TagEntity>>>()
-            if (first.isNotEmpty()) out += pickedLabel to arrangeTags(first, order, recentIds)
-            if (order == TagPrefs.Order.RECENT) {
-                val recentSet = recentIds.toSet()
-                val recent = arrangeTags(others.filter { it.id in recentSet }, order, recentIds)
-                val rest = arrangeTags(others.filter { it.id !in recentSet }, TagPrefs.Order.MOST_USED, recentIds)
-                if (recent.isNotEmpty()) out += "Recently used" to recent
-                if (rest.isNotEmpty()) out += (if (out.isEmpty()) null else "All tags") to rest
-            } else if (others.isNotEmpty()) {
-                out += (if (out.isEmpty()) null else "All tags") to arrangeTags(others, order, recentIds)
+            val ranked = { list: List<TagEntity> ->
+                val matches = arrangeTags(list, order, recentIds).filter { it.name.contains(token, ignoreCase = true) }
+                val (prefix, rest) = matches.partition { it.name.startsWith(token, ignoreCase = true) }
+                prefix + rest
             }
-            out
+            val p = ranked(people)
+            val t = ranked(subjects)
+            buildList {
+                if (p.isNotEmpty()) add((if (t.isEmpty()) null else PEOPLE_LABEL) to p)
+                if (t.isNotEmpty()) add((if (p.isEmpty()) null else "Tags") to t)
+            }
         }
     }
 
@@ -161,7 +178,12 @@ fun TagPicker(
 
     Column(modifier.fillMaxWidth()) {
         if (compact) {
-            val flat = groups.flatMap { it.second }
+            val flat = if (searching) {
+                searchHits.flatMap { it.second }
+            } else {
+                val (first, rest) = arrangeTags(tags, order, recentIds).partition { it.id in initiallyPicked }
+                first + rest
+            }
             if (flat.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -171,49 +193,137 @@ fun TagPicker(
                 }
             }
             field()
-        } else {
-            if (tags.isNotEmpty()) {
-                OrderSwitch(order) { order = it; TagPrefs.setOrder(context, it) }
-            }
-            field()
-            if (tags.isNotEmpty()) {
-                val bounds =
-                    if (maxHeight == null) Modifier
-                    else Modifier.heightIn(max = maxHeight).verticalScroll(vScroll)
-                Column(Modifier.fillMaxWidth().padding(top = 6.dp).then(bounds)) {
-                    groups.forEach { (label, list) ->
-                        if (label != null) {
-                            Text(
-                                label.uppercase(),
-                                color = Muted,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
-                            )
-                        }
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            list.forEach { tag -> TagChip(tag, isPicked(tag.name)) { toggle(tag.name) } }
-                        }
+        } else if (tags.isNotEmpty()) {
+            // Recreated when the People page comes or goes, so page indexes
+            // never point at the wrong list. Starts on the order last used.
+            key(pages.size) {
+                val start = pages.indexOfFirst { !it.people && it.order == order }.coerceAtLeast(0)
+                val pager = rememberPagerState(initialPage = start) { pages.size }
+                val scope = rememberCoroutineScope()
+                LaunchedEffect(pager.settledPage) {
+                    val page = pages.getOrNull(pager.settledPage) ?: return@LaunchedEffect
+                    if (!page.people && page.order != order) {
+                        order = page.order
+                        TagPrefs.setOrder(context, page.order)
                     }
-                    if (searching && groups.all { it.second.isEmpty() } && !allowCreate) {
-                        Text("No tag matches “$token”", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                if (!searching) {
+                    PageTabs(pages, pager.targetPage) { i -> scope.launch { pager.animateScrollToPage(i) } }
+                }
+                field()
+                if (searching) {
+                    ChipGroups(
+                        groups = searchHits,
+                        maxHeight = maxHeight,
+                        isPicked = isPicked,
+                        onToggle = toggle,
+                        empty = if (!allowCreate) "No tag matches “$token”" else null,
+                    )
+                } else {
+                    // Swipe sideways between People and the three orders; the
+                    // tabs above follow, and still take a tap.
+                    HorizontalPager(
+                        state = pager,
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { i ->
+                        val page = pages[i]
+                        val groups = remember(page, tags, initiallyPicked, pickedLabel) {
+                            pageGroups(if (page.people) people else subjects, page.order, recentIds, initiallyPicked, pickedLabel)
+                        }
+                        ChipGroups(
+                            groups = groups,
+                            maxHeight = maxHeight,
+                            isPicked = isPicked,
+                            onToggle = toggle,
+                            empty = if (page.people) "No people yet" else "No tags here",
+                        )
                     }
                 }
             }
+        } else {
+            field()
+        }
+    }
+}
+
+private const val PEOPLE_LABEL = "People"
+
+/** One swipeable page of the picker. */
+private data class PickerPage(val label: String, val people: Boolean, val order: TagPrefs.Order)
+
+/** What's on one page: the item's own tags first, then the rest in [order]. */
+private fun pageGroups(
+    tags: List<TagEntity>,
+    order: TagPrefs.Order,
+    recentIds: List<String>,
+    initiallyPicked: Set<String>,
+    pickedLabel: String,
+): List<Pair<String?, List<TagEntity>>> {
+    val first = tags.filter { it.id in initiallyPicked }
+    val others = tags.filter { it.id !in initiallyPicked }
+    val out = mutableListOf<Pair<String?, List<TagEntity>>>()
+    if (first.isNotEmpty()) out += pickedLabel to arrangeTags(first, order, recentIds)
+    if (order == TagPrefs.Order.RECENT) {
+        val recentSet = recentIds.toSet()
+        val recent = arrangeTags(others.filter { it.id in recentSet }, order, recentIds)
+        val rest = arrangeTags(others.filter { it.id !in recentSet }, TagPrefs.Order.MOST_USED, recentIds)
+        if (recent.isNotEmpty()) out += "Recently used" to recent
+        if (rest.isNotEmpty()) out += (if (out.isEmpty()) null else "All tags") to rest
+    } else if (others.isNotEmpty()) {
+        out += (if (out.isEmpty()) null else "All") to arrangeTags(others, order, recentIds)
+    }
+    return out
+}
+
+/**
+ * Labelled chip groups in a bounded, scrolling column ([maxHeight] null: the
+ * caller scrolls). Each pager page gets its own scroll position.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipGroups(
+    groups: List<Pair<String?, List<TagEntity>>>,
+    maxHeight: Dp?,
+    isPicked: (String) -> Boolean,
+    onToggle: (String) -> Unit,
+    empty: String?,
+) {
+    val scroll = rememberScrollState()
+    val bounds =
+        if (maxHeight == null) Modifier
+        else Modifier.heightIn(max = maxHeight).verticalScroll(scroll)
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp).then(bounds)) {
+        groups.forEach { (label, list) ->
+            if (label != null) {
+                Text(
+                    label.uppercase(),
+                    color = Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                list.forEach { tag -> TagChip(tag, isPicked(tag.name)) { onToggle(tag.name) } }
+            }
+        }
+        if (groups.all { it.second.isEmpty() } && empty != null) {
+            Text(empty, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp))
         }
     }
 }
 
 /**
- * Recent · Most used · A–Z as one segmented control: the current choice sits
- * on a raised segment, so which order is in force reads at a glance rather
- * than by spotting the one brass word in a line of grey ones.
+ * The page names as one segmented control, kept in step with the swipe: the
+ * page you're on sits on a raised segment, and a tap still jumps straight
+ * there.
  */
 @Composable
-private fun OrderSwitch(current: TagPrefs.Order, onPick: (TagPrefs.Order) -> Unit) {
+private fun PageTabs(pages: List<PickerPage>, current: Int, onPick: (Int) -> Unit) {
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -221,16 +331,16 @@ private fun OrderSwitch(current: TagPrefs.Order, onPick: (TagPrefs.Order) -> Uni
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        TagPrefs.Order.entries.forEach { o ->
-            val on = o == current
+        pages.forEachIndexed { i, page ->
+            val on = i == current
             Text(
-                o.label,
+                page.label,
                 color = if (on) Brass else Muted,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (on) Hairline else Color.Transparent)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onPick(o) })
+                    .selectable(selected = on, role = Role.Tab, onClick = { onPick(i) })
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
@@ -239,7 +349,8 @@ private fun OrderSwitch(current: TagPrefs.Order, onPick: (TagPrefs.Order) -> Uni
 
 @Composable
 private fun TagChip(tag: TagEntity, on: Boolean, onClick: () -> Unit) {
-    VaultChip(label = "#" + tag.name, selected = on, onClick = onClick, count = tag.useCount)
+    // People go by their name; "#" is for subjects.
+    VaultChip(label = (if (tag.isPerson) "" else "#") + tag.name, selected = on, onClick = onClick, count = tag.useCount)
 }
 
 /**
