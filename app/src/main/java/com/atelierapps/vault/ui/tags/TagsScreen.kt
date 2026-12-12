@@ -43,6 +43,9 @@ import com.atelierapps.vault.ui.theme.Danger
 import com.atelierapps.vault.ui.theme.Ink
 import com.atelierapps.vault.ui.theme.Muted
 import androidx.compose.material.icons.Icons
+import com.atelierapps.vault.ui.theme.VaultChip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Close
 import com.atelierapps.vault.ui.theme.VaultIconButton
 import androidx.compose.material.icons.outlined.MoreVert
@@ -60,19 +63,56 @@ fun TagsScreen(vm: TagsViewModel, onClose: () -> Unit, modifier: Modifier = Modi
     var renaming by remember { mutableStateOf<TagUsage?>(null) }
     var deleting by remember { mutableStateOf<TagUsage?>(null) }
     var merging by remember { mutableStateOf<TagUsage?>(null) }
+    // Tags or People: the same list split in two, so a hundred subjects don't
+    // bury the handful of names, and the person button on each row moves a
+    // tag across in one tap.
+    var showPeople by remember { mutableStateOf(false) }
+    val peopleCount = tags.count { it.isPerson }
+    val shown = tags.filter { it.isPerson == showPeople }
 
     Column(modifier.fillMaxSize().background(Bg)) {
         ScreenHeader("Tags", onClose)
 
-        if (tags.isEmpty()) {
+        if (tags.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                VaultChip(
+                    label = "Tags",
+                    selected = !showPeople,
+                    onClick = { showPeople = false },
+                    count = tags.size - peopleCount,
+                    showCheck = false,
+                )
+                VaultChip(
+                    label = "People",
+                    selected = showPeople,
+                    onClick = { showPeople = true },
+                    count = peopleCount,
+                    showCheck = false,
+                )
+            }
+        }
+
+        if (tags.isEmpty() || shown.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("No tags yet.", color = Muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                Text(
+                    when {
+                        tags.isEmpty() -> "No tags yet."
+                        showPeople -> "No people yet — tap a tag's person icon"
+                        else -> "Every tag is a person."
+                    },
+                    color = Muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                )
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                items(tags, key = { it.id }) { tag ->
+                items(shown, key = { it.id }) { tag ->
                     TagRow(
                         tag = tag,
+                        onPerson = { vm.setPerson(tag.id, !tag.isPerson) },
                         onRename = { renaming = tag },
                         onMerge = { merging = tag },
                         onDelete = { deleting = tag },
@@ -123,7 +163,13 @@ fun TagsScreen(vm: TagsViewModel, onClose: () -> Unit, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TagRow(tag: TagUsage, onRename: () -> Unit, onMerge: () -> Unit, onDelete: () -> Unit) {
+private fun TagRow(
+    tag: TagUsage,
+    onPerson: () -> Unit,
+    onRename: () -> Unit,
+    onMerge: () -> Unit,
+    onDelete: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -134,9 +180,17 @@ private fun TagRow(tag: TagUsage, onRename: () -> Unit, onMerge: () -> Unit, onD
                 .background(runCatching { Color(android.graphics.Color.parseColor(tag.colorHex)) }.getOrDefault(Brass)),
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("#${tag.name}", color = Ink, style = MaterialTheme.typography.bodyLarge)
+            Text((if (tag.isPerson) "" else "#") + tag.name, color = Ink, style = MaterialTheme.typography.bodyLarge)
             Text(itemCount(tag.liveCount), color = Muted, style = MaterialTheme.typography.bodySmall)
         }
+        // White on a subject, brass on a person, like every other on/off here.
+        VaultIconButton(
+            Icons.Outlined.Person,
+            if (tag.isPerson) "Move back to tags" else "Move to People",
+            onPerson,
+            tint = if (tag.isPerson) Brass else Ink,
+            size = 36,
+        )
         Box {
             VaultIconButton(Icons.Outlined.MoreVert, "More", { menu = true }, size = 36)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

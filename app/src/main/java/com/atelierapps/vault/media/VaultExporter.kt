@@ -390,6 +390,10 @@ object VaultExporter {
             }
             root.put("albums", albums)
         }
+        // Which tags are people. Names only, like the items' own tags; a
+        // restore re-marks whichever of them exist by then.
+        val people = repo.observeTags().first().filter { it.isPerson }.map { it.name }
+        if (people.isNotEmpty()) root.put("people", JSONArray(people))
         if (!wholeLibrary) return
         val views = JSONArray()
         repo.observeSavedViews().first().forEach { v ->

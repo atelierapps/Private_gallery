@@ -198,6 +198,17 @@ class VaultRepository(
 
     // ---- tag maintenance (§7) ----
 
+    /** Move a tag to People, or back to ordinary tags. Nothing else about it changes. */
+    suspend fun setTagPerson(id: String, person: Boolean) =
+        withContext(Dispatchers.IO) { tagDao.setPerson(id, person) }
+
+    /** Mark tags as people by name; for restore. Unknown names are skipped. */
+    suspend fun markPeople(names: Collection<String>): Int = withContext(Dispatchers.IO) {
+        var n = 0
+        names.forEach { name -> tagDao.byName(name)?.let { if (!it.isPerson) { tagDao.setPerson(it.id, true); n++ } } }
+        n
+    }
+
     fun observeTagUsage(): Flow<List<com.atelierapps.vault.data.db.TagUsage>> = tagDao.observeUsage()
 
     /** Rename a tag, unless the new name collides with an existing one. */

@@ -38,5 +38,10 @@ class TagsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.mergeTags(sourceId, targetId) }
     }
 
+    /** One tap moves a tag to People, or back. */
+    fun setPerson(id: String, person: Boolean) {
+        viewModelScope.launch { repo.setTagPerson(id, person) }
+    }
+
     fun clearError() { error.value = null }
 }

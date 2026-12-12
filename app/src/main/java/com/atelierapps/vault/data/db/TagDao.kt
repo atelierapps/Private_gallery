@@ -44,7 +44,8 @@ interface TagDao {
     @Query(
         """
         SELECT t.id AS id, t.name AS name, t.colorHex AS colorHex,
-               COUNT(m.id) AS useCount, t.createdAtMillis AS createdAtMillis
+               COUNT(m.id) AS useCount, t.createdAtMillis AS createdAtMillis,
+               t.isPerson AS isPerson
         FROM tags t
         LEFT JOIN media_tag mt ON mt.tagId = t.id
         LEFT JOIN media m ON m.id = mt.mediaId AND m.deletedAtMillis IS NULL
@@ -66,7 +67,8 @@ interface TagDao {
     /** Every tag with its live member count, for the tag manager. */
     @Query(
         """
-        SELECT t.id AS id, t.name AS name, t.colorHex AS colorHex, COUNT(m.id) AS liveCount
+        SELECT t.id AS id, t.name AS name, t.colorHex AS colorHex, COUNT(m.id) AS liveCount,
+               t.isPerson AS isPerson
         FROM tags t
         LEFT JOIN media_tag mt ON mt.tagId = t.id
         LEFT JOIN media m ON m.id = mt.mediaId AND m.deletedAtMillis IS NULL
@@ -78,6 +80,9 @@ interface TagDao {
 
     @Query("UPDATE tags SET name = :name WHERE id = :id")
     suspend fun rename(id: String, name: String)
+
+    @Query("UPDATE tags SET isPerson = :person WHERE id = :id")
+    suspend fun setPerson(id: String, person: Boolean)
 
     @Query("DELETE FROM media_tag WHERE tagId = :id")
     suspend fun deleteLinks(id: String)
@@ -101,4 +106,5 @@ data class TagUsage(
     val name: String,
     val colorHex: String,
     val liveCount: Int,
+    val isPerson: Boolean,
 )

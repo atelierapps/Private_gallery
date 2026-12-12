@@ -202,6 +202,12 @@ object VaultRestorer {
             if (free.isNotEmpty()) repo.setAlbumForItems(free, album)
         }
 
+        // ---- people ----
+        // After the items, so their tags exist; only ever marks, never unmarks.
+        root.optJSONArray("people")?.let { arr ->
+            repo.markPeople((0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() })
+        }
+
         // ---- saved views ----
         var viewsMade = 0
         val takenNames = repo.observeSavedViews().first().mapTo(HashSet()) { it.name.lowercase() }
