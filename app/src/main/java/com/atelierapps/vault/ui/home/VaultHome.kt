@@ -171,15 +171,11 @@ fun VaultHome(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // "Back to top" rides with the floating lock once you're a quarter of the
-    // way down. Counted in grid slots, so it means the same at any column count.
+    // "Back to top" rides with the floating lock once you're a little way down
+    // (BACK_TO_TOP_AFTER tiles), however big the library is.
     val gridState = rememberLazyGridState()
-    val pastQuarter by remember {
-        derivedStateOf {
-            val total = gridState.layoutInfo.totalItemsCount
-            val first = gridState.firstVisibleItemIndex
-            total > 0 && first > 0 && first * 4 >= total
-        }
+    val showBackToTop by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex >= BACK_TO_TOP_AFTER }
     }
 
     fun say(message: String, action: String? = null, onAction: () -> Unit = {}) {
@@ -401,7 +397,7 @@ fun VaultHome(
         // the screen and a stray tap there would throw the selection away.
         FloatingLockButton(
             visible = !selectionMode,
-            showTop = pastQuarter,
+            showTop = showBackToTop,
             // Straight there, not animated: animating past thousands of tiles
             // decodes every thumbnail on the way.
             onTop = { scope.launch { gridState.scrollToItem(0) } },
@@ -784,3 +780,10 @@ private fun SelectionBar(
         }
     }
 }
+
+/**
+ * Tiles scrolled past before "back to top" appears. A fixed count, not a share
+ * of the library: a quarter of a thousand items is 250 tiles of scrolling
+ * before the button turns up. Twenty is a screen or two at any column count.
+ */
+private const val BACK_TO_TOP_AFTER = 20

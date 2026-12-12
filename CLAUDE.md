@@ -81,11 +81,12 @@ server, no account, and no network access of any kind.
 - Room + **SQLCipher** (`net.zetetic:sqlcipher-android:4.9.0` — pinned, *not*
   latest: 4.10+ drags in androidx.sqlite 2.7.0 and kotlin-stdlib 2.2, both ahead
   of Room 2.6.1 / Kotlin 2.0.21 here).
-- **Schema version 12.** Migrations 1→2 … 11→12 all live in `VaultDatabase`.
+- **Schema version 13.** Migrations 1→2 … 12→13 all live in `VaultDatabase`.
   9 added `note`, `lastViewedAtMillis` and `viewCount` (DEFAULT 0) to `media`;
   10 added the `saved_view` table (id, name, spec JSON, createdAtMillis);
   11 added `bookmarks` (comma-joined ms) and `watchLaterAtMillis` to `media`;
-  12 added `tagRule` to `album` and the `album_skip` table (albumId, mediaId).
+  12 added `tagRule` to `album` and the `album_skip` table (albumId, mediaId);
+  13 added `isPerson` (DEFAULT 0) to `tags`.
   Bump the version *and* add the migration; there is no destructive fallback,
   by design.
 - `DbCipher` migrates a legacy plaintext database once, verifying table by table
@@ -112,8 +113,11 @@ ui/          one package per screen; ui/theme is the design system
   `VaultIconButton`, `SectionLabel`, `HeaderAction`, `FailureList`. Also
   `ui/theme/TagPicker.kt` — **every** tag-chip picker goes through it. Four
   dialogs had each hand-rolled the same row and two had capped it at twelve.
-  It owns the find-or-add field, the Recent / Most used / A–Z order, the
-  per-chip live counts and the "on this item" group. Recent tags are kept in
+  It owns the find-or-add field, the swipeable pages (People when any tag
+  is a person, then Recent / Most used / A–Z, in a `HorizontalPager` whose
+  tabs follow the swipe), the per-chip live counts and the "on this item"
+  group. People appear only on People, subjects only on the other pages;
+  search covers both. People chips show the name without "#". Recent tags are kept in
   `TagPrefs` as **ids only** — prefs are plaintext, and a list of tag names
   would be a summary of the library sitting outside the encrypted database.
 - **Every chip is `VaultChip` or `VaultActionChip`** (`ui/theme/VaultChips.kt`).
@@ -216,7 +220,9 @@ ui/          one package per screen; ui/theme is the design system
 ## What exists now
 
 Everything in the spec, plus: recycle bin with 30-day purge, albums, tags +
-manager (**auto-tag rules were retired** by the owner: they could only match
+manager (Tags / People switch; the person icon on each row moves a tag across
+in one tap — `tags.isPerson`, carried in backups as a top-level `people` name
+list; **auto-tag rules were retired** by the owner: they could only match
 an item's source, and nearly everything arrives as a gallery download, so they
 never tagged by content. Screen, save-time tagging and backup section removed;
 the `auto_tag_rule` table and `AutoTagRuleEntity` stay only so the schema
@@ -292,8 +298,8 @@ that folder, that type), template bulk rename, image rotate/crop,
 per-video display rotation, resume playback (only if last opened within 24 h
 — `MediaFilter.RESUME_FRESH_MILLIS`; older, or from before view history, starts
 from the top), slideshow, shuffle, floating lock
-button (with a "back to top" arrow docked to it once the home grid is a
-quarter scrolled, and the viewer's low-light button — one draggable dock,
+button (with a "back to top" arrow docked to it once the home grid is 20
+tiles down — a fixed count, since a quarter of 1000 items was 250 tiles — and the viewer's low-light button — one draggable dock,
 16 dp apart, so they can't overlap), app disguise + custom home-screen shortcut, encrypted (or plaintext)
 backup with round-trip restore, and an uninstall warning. Backups carry each
 item's tags, source, note, view history, pin, video rotation, album,

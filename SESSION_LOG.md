@@ -7,6 +7,26 @@ and where the next session should pick up.
 
 ---
 
+## Session 2026-12-12
+
+Picked up in a fresh container from the default branch at `beec4d8` (the
+wording pass and the two grid-gesture fixes from session (b) were already
+pushed). Owner's three requests, all built, none yet tested on the phone:
+
+- **Tag picker pages swipe** like a carousel: People (when any), Recent,
+  Most used, A–Z, in a `HorizontalPager`; the tabs follow and still tap.
+  Everywhere `TagPicker` is used (viewer sheet, filter, import, albums,
+  Sort untagged's one-row picker keeps one row).
+- **People tags** (schema 13, `tags.isPerson`, additive): their own page in
+  the picker, kept off the subject pages; tag manager gets a Tags / People
+  switch and a person icon per row to move a tag across in one tap. Backups
+  carry a `people` name list; restore re-marks them.
+- **Back to top** now appears 20 tiles down instead of a quarter of the
+  library (250 tiles at 1000 items).
+- Owner should **back up first**: schema 12 → 13.
+
+---
+
 ## Session 2026-11-17 (b) — wording pass
 
 - **Double-tap zooms into the spot tapped** (owner's request), on photos and
