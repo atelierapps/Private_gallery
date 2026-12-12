@@ -88,6 +88,13 @@ fun TagPicker(
     allowCreate: Boolean = true,
     /** Heading for what was already picked when the picker opened. */
     pickedLabel: String = "On this item",
+    /**
+     * Keep everything picked so far in one row above the pages, whatever page
+     * you're on. For pickers that build a combination (an album from a person
+     * plus a subject, a filter): with pages, a person picked on People was
+     * otherwise out of sight the moment you swiped to the subjects.
+     */
+    showPicked: Boolean = false,
 ) {
     val context = LocalContext.current
     var order by remember { mutableStateOf(TagPrefs.order(context)) }
@@ -210,6 +217,19 @@ fun TagPicker(
                 if (!searching) {
                     PageTabs(pages, pager.targetPage) { i -> scope.launch { pager.animateScrollToPage(i) } }
                 }
+                if (showPicked) {
+                    // People first, as everywhere; tap one to drop it.
+                    val now = tags.filter { isPicked(it.name) }.sortedByDescending { it.isPerson }
+                    if (now.isNotEmpty()) {
+                        ChipGroups(
+                            groups = listOf(pickedLabel to now),
+                            maxHeight = null,
+                            isPicked = isPicked,
+                            onToggle = toggle,
+                            empty = null,
+                        )
+                    }
+                }
                 field()
                 if (searching) {
                     ChipGroups(
@@ -228,8 +248,11 @@ fun TagPicker(
                         modifier = Modifier.fillMaxWidth(),
                     ) { i ->
                         val page = pages[i]
-                        val groups = remember(page, tags, initiallyPicked, pickedLabel) {
-                            pageGroups(if (page.people) people else subjects, page.order, recentIds, initiallyPicked, pickedLabel)
+                        // With the summary row on, picks live there; listing them
+                        // again at the top of each page would only repeat them.
+                        val firstGroup = if (showPicked) emptySet() else initiallyPicked
+                        val groups = remember(page, tags, firstGroup, pickedLabel) {
+                            pageGroups(if (page.people) people else subjects, page.order, recentIds, firstGroup, pickedLabel)
                         }
                         ChipGroups(
                             groups = groups,

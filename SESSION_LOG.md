@@ -24,6 +24,15 @@ pushed). Owner's three requests, all built, none yet tested on the phone:
 - **Back to top** now appears 20 tiles down instead of a quarter of the
   library (250 tiles at 1000 items).
 - Owner should **back up first**: schema 12 → 13.
+- Owner confirmed **people tags** work. Then reported trouble making an
+  album from a person plus other tags. Two flaws found and fixed (not yet
+  re-tested): picks vanished from view on swiping pages (the "Using" group
+  only held what was picked when the picker opened) — `TagPicker(showPicked
+  = true)` now keeps a live row of picks above the pages, in the album and
+  filter dialogs; and "Any" was the default, so person + tag took everything
+  with either. A person combined with anything now defaults to "All", both
+  modes show their counts, and a tap on a mode sticks. Album summaries show
+  people by name, without "#".
 
 ---
 

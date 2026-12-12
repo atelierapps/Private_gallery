@@ -54,10 +54,15 @@ data class TagMatch(
  * Same shape as a saved view's tags (`{"id","name"}` pairs under "tags"), so a
  * restore can re-point the ids at the new library's tags the same way.
  */
-data class AlbumTagRule(val names: List<String>, val requireAll: Boolean) {
+data class AlbumTagRule(
+    val names: List<String>,
+    val requireAll: Boolean,
+    /** Which of [names] are people, as of decoding: shown by name, not "#name". */
+    val people: Set<String> = emptySet(),
+) {
 
     fun describe(): String =
-        names.joinToString(if (requireAll) " + " else " · ") { "#$it" }
+        names.joinToString(if (requireAll) " + " else " · ") { if (it in people) it else "#$it" }
 
     companion object {
         fun encode(names: Collection<String>, requireAll: Boolean, tags: List<TagEntity>): String {
@@ -80,7 +85,8 @@ data class AlbumTagRule(val names: List<String>, val requireAll: Boolean) {
                     val t = arr.getJSONObject(i)
                     byId[t.optString("id")]?.name ?: t.optString("name")
                 }.filter { it.isNotEmpty() }
-                AlbumTagRule(names, o.optBoolean("all"))
+                val people = tags.filter { it.isPerson }.mapTo(HashSet()) { it.name }
+                AlbumTagRule(names, o.optBoolean("all"), names.filterTo(HashSet()) { it in people })
             }.getOrNull()?.takeIf { it.names.isNotEmpty() }
         }
     }
@@ -129,10 +135,24 @@ fun AlbumFromTagsDialog(
     var name by remember { mutableStateOf("") }
     val picked = remember { mutableStateListOf<String>() }
     var query by remember { mutableStateOf("") }
-    var requireAll by remember { mutableStateOf(false) }
+    // "Any" unless told otherwise, except that a person picked together with
+    // anything else means "that person in…", not "everything with either":
+    // Any there floods the album with every item of both. Once the owner
+    // taps a mode it's theirs and stays.
+    var chosenAll by remember { mutableStateOf<Boolean?>(null) }
+    val personPicked = picked.any { n -> tags.any { it.isPerson && it.name.equals(n, ignoreCase = true) } }
+    val requireAll = chosenAll ?: (personPicked && picked.size > 1)
     var moveOthers by remember { mutableStateOf(false) }
     val match = remember(library, picked.toList(), requireAll, albumId) {
         matchTags(library, picked, requireAll, albumId)
+    }
+    // Both counts on the mode chips, so the difference between them is visible
+    // before choosing rather than after creating.
+    val anyCount = remember(library, picked.toList(), albumId) {
+        matchTags(library, picked, false, albumId).let { it.free.size + it.elsewhere.size + it.already }
+    }
+    val allCount = remember(library, picked.toList(), albumId) {
+        matchTags(library, picked, true, albumId).let { it.free.size + it.elsewhere.size + it.already }
     }
     val ids = match.free + if (moveOthers) match.elsewhere else emptyList()
 
@@ -159,8 +179,18 @@ fun AlbumFromTagsDialog(
                     modifier = Modifier.padding(top = if (askName) 14.dp else 0.dp, bottom = 6.dp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VaultChip(label = "Any of these tags", selected = !requireAll, onClick = { requireAll = false })
-                    VaultChip(label = "All of them", selected = requireAll, onClick = { requireAll = true })
+                    VaultChip(
+                        label = "Any of these",
+                        selected = !requireAll,
+                        onClick = { chosenAll = false },
+                        count = if (picked.isEmpty()) null else anyCount,
+                    )
+                    VaultChip(
+                        label = "All of them",
+                        selected = requireAll,
+                        onClick = { chosenAll = true },
+                        count = if (picked.isEmpty()) null else allCount,
+                    )
                 }
                 TagPicker(
                     tags = tags,
@@ -179,6 +209,7 @@ fun AlbumFromTagsDialog(
                     maxHeight = null,
                     allowCreate = false,
                     pickedLabel = "Using",
+                    showPicked = true,
                 )
                 if (picked.isNotEmpty()) {
                     Text(

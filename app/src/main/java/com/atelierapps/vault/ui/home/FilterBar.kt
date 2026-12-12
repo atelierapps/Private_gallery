@@ -282,6 +282,7 @@ private fun TagPickerDialog(
                 maxHeight = 320.dp,
                 allowCreate = false,
                 pickedLabel = "Filtering by",
+                showPicked = true,
             )
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
