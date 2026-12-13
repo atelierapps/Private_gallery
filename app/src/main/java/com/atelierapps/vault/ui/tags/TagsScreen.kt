@@ -44,6 +44,10 @@ import com.atelierapps.vault.ui.theme.Ink
 import com.atelierapps.vault.ui.theme.Muted
 import androidx.compose.material.icons.Icons
 import com.atelierapps.vault.ui.theme.VaultChip
+import androidx.compose.foundation.horizontalScroll
+import com.atelierapps.vault.ui.theme.VaultActionChip
+import com.atelierapps.vault.ui.theme.searchedBy
+import com.atelierapps.vault.ui.theme.VaultSearchField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Close
@@ -68,14 +72,25 @@ fun TagsScreen(vm: TagsViewModel, onClose: () -> Unit, modifier: Modifier = Modi
     // tag across in one tap.
     var showPeople by remember { mutableStateOf(false) }
     val peopleCount = tags.count { it.isPerson }
-    val shown = tags.filter { it.isPerson == showPeople }
+    // Narrowed as you type (typos forgiven), plus two quick filters: tags no
+    // item carries any more, and A–Z instead of most used.
+    var query by remember { mutableStateOf("") }
+    var unusedOnly by remember { mutableStateOf(false) }
+    var byName by remember { mutableStateOf(false) }
+    val unusedCount = tags.count { it.isPerson == showPeople && it.liveCount == 0 }
+    val shown = tags
+        .filter { it.isPerson == showPeople && (!unusedOnly || it.liveCount == 0) }
+        .let { list -> if (byName) list.sortedBy { it.name.lowercase() } else list }
+        .searchedBy(query) { listOf(it.name) }
 
     Column(modifier.fillMaxSize().background(Bg)) {
         ScreenHeader("Tags", onClose)
 
         if (tags.isNotEmpty()) {
+            VaultSearchField(query, { query = it }, placeholder = if (showPeople) "Search people" else "Search tags")
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 VaultChip(
@@ -92,6 +107,17 @@ fun TagsScreen(vm: TagsViewModel, onClose: () -> Unit, modifier: Modifier = Modi
                     count = peopleCount,
                     showCheck = false,
                 )
+                VaultChip(
+                    label = "Unused",
+                    selected = unusedOnly,
+                    onClick = { unusedOnly = !unusedOnly },
+                    count = unusedCount,
+                )
+                VaultActionChip(
+                    if (byName) "A–Z" else "Most used",
+                    onClick = { byName = !byName },
+                    active = byName,
+                )
             }
         }
 
@@ -100,6 +126,8 @@ fun TagsScreen(vm: TagsViewModel, onClose: () -> Unit, modifier: Modifier = Modi
                 Text(
                     when {
                         tags.isEmpty() -> "No tags yet."
+                        query.isNotBlank() -> "Nothing matches “${query.trim()}”"
+                        unusedOnly -> "Nothing unused"
                         showPeople -> "No people yet — tap a tag's person icon"
                         else -> "Every tag is a person."
                     },

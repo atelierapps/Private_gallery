@@ -33,6 +33,11 @@ pushed). Owner's three requests, all built, none yet tested on the phone:
   with either. A person combined with anything now defaults to "All", both
   modes show their counts, and a tap on a mode sticks. Album summaries show
   people by name, without "#".
+- **Search as you type in Tags and Albums** (owner: "otherwise I'll keep
+  searching by eye"). Shared `VaultSearchField` + `searchedBy` (typo-tolerant,
+  exact first). Tags: Unused filter and A–Z / Most used. Albums: matches
+  names and followed tags; Following tags / Empty filters; Newest / A–Z /
+  Most items. Home search uses the same field (icon + clear). Not yet tested.
 
 ---
 

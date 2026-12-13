@@ -68,6 +68,7 @@ import com.atelierapps.vault.ui.theme.Hairline
 import com.atelierapps.vault.ui.theme.Space
 import com.atelierapps.vault.ui.theme.Surface
 import com.atelierapps.vault.ui.theme.TagPicker
+import com.atelierapps.vault.ui.theme.VaultSearchField
 import com.atelierapps.vault.ui.theme.VaultIconButton
 import com.atelierapps.vault.ui.theme.Bg
 import com.atelierapps.vault.ui.theme.BrassInk
@@ -265,7 +266,7 @@ fun VaultHome(
             // finger that hadn't moved, which then read as a flick down and
             // opened the preview every time.
             if (searchOpen) {
-                SearchField(query = query, onQueryChange = vm::setQuery)
+                VaultSearchField(query, vm::setQuery, placeholder = "Search")
             }
             Box(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth()) {
@@ -601,17 +602,6 @@ private fun AlbumPickerDialog(
             ) { Text("Create & add", color = Brass) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
-    androidx.compose.material3.OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text("Search", color = Muted) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
 }
 

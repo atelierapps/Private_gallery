@@ -110,7 +110,12 @@ ui/          one package per screen; ui/theme is the design system
   type scale, spacing, and a **mapped `darkColorScheme`** so Material components
   don't draw in default purple. Use tokens; never a raw hex.
 - Shared components live in `ui/theme/VaultComponents.kt`: `ScreenHeader`,
-  `VaultIconButton`, `SectionLabel`, `HeaderAction`, `FailureList`. Also
+  `VaultIconButton`, `SectionLabel`, `HeaderAction`, `FailureList`. Search
+  bars are `VaultSearchField` (`ui/theme/VaultSearch.kt`): narrows on every
+  keystroke, clear ×; `List.searchedBy` gives the same typo-tolerant match as
+  the main search. Used on home, Tags (+ Unused filter, A–Z / Most used) and
+  Albums (matches album names and followed tags; Following tags / Empty
+  filters; Newest / A–Z / Most items). Also
   `ui/theme/TagPicker.kt` — **every** tag-chip picker goes through it. Four
   dialogs had each hand-rolled the same row and two had capped it at twelve.
   It owns the find-or-add field, the swipeable pages (People when any tag

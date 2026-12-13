@@ -40,6 +40,12 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.atelierapps.vault.ui.image.VaultMediaKey
 import com.atelierapps.vault.ui.theme.Bg
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.atelierapps.vault.ui.theme.VaultChip
+import com.atelierapps.vault.ui.theme.VaultActionChip
+import com.atelierapps.vault.ui.theme.searchedBy
+import com.atelierapps.vault.ui.theme.VaultSearchField
 import com.atelierapps.vault.ui.theme.Brass
 import com.atelierapps.vault.ui.theme.Danger
 import com.atelierapps.vault.ui.theme.Ink
@@ -71,11 +77,67 @@ fun AlbumsScreen(
     val tags by vm.tags.collectAsState()
     val library by vm.library.collectAsState()
 
+    // Found as you type: by name, or by the tags an album follows, so
+    // "alice" finds the albums built from her. Two quick filters and an order.
+    var query by remember { mutableStateOf("") }
+    var followingOnly by remember { mutableStateOf(false) }
+    var emptyOnly by remember { mutableStateOf(false) }
+    var order by remember { mutableStateOf(AlbumOrder.NEWEST) }
+    val followingCount = albums.count { it.album.tagRule != null }
+    val emptyCount = albums.count { it.count == 0 }
+    val shown = albums
+        .filter { (!followingOnly || it.album.tagRule != null) && (!emptyOnly || it.count == 0) }
+        .let { list ->
+            when (order) {
+                AlbumOrder.NEWEST -> list
+                AlbumOrder.NAME -> list.sortedBy { it.album.name.lowercase() }
+                AlbumOrder.SIZE -> list.sortedByDescending { it.count }
+            }
+        }
+        .searchedBy(query) { card ->
+            listOf(card.album.name) + AlbumTagRule.decode(card.album.tagRule, tags)?.names.orEmpty()
+        }
+
     Box(modifier.fillMaxSize().background(Bg)) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader("Albums", onClose)
 
-            if (albums.isEmpty()) {
+            if (albums.isNotEmpty()) {
+                VaultSearchField(query, { query = it }, placeholder = "Search albums")
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    VaultChip(
+                        label = "Following tags",
+                        selected = followingOnly,
+                        onClick = { followingOnly = !followingOnly },
+                        count = followingCount,
+                    )
+                    VaultChip(
+                        label = "Empty",
+                        selected = emptyOnly,
+                        onClick = { emptyOnly = !emptyOnly },
+                        count = emptyCount,
+                    )
+                    // One chip that steps through the orders.
+                    VaultActionChip(
+                        order.label,
+                        onClick = { order = AlbumOrder.entries[(order.ordinal + 1) % AlbumOrder.entries.size] },
+                        active = order != AlbumOrder.NEWEST,
+                    )
+                }
+            }
+
+            if (albums.isNotEmpty() && shown.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        if (query.isNotBlank()) "Nothing matches “${query.trim()}”" else "No albums here",
+                        color = Muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+                    )
+                }
+            } else if (albums.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         "No albums yet\nTap + to make one",
@@ -90,7 +152,7 @@ fun AlbumsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(albums, key = { it.album.id }) { card ->
+                    items(shown, key = { it.album.id }) { card ->
                         AlbumTile(
                             card = card,
                             onOpen = { onOpen(card.album.id, card.album.name) },
@@ -225,4 +287,11 @@ private fun NameDialog(
         confirmButton = { TextButton(onClick = { onConfirm(name) }) { Text(confirmLabel, color = Brass) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** The album list's orders, stepped through by one chip. */
+private enum class AlbumOrder(val label: String) {
+    NEWEST("Newest"),
+    NAME("A–Z"),
+    SIZE("Most items"),
 }
